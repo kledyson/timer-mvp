@@ -1,0 +1,465 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Timer de MVPs · RO Classic Idle</title>
+<style>
+:root{color-scheme:light;font:16px system-ui;background:#e1eff9;color:#20334d}
+body{max-width:920px;margin:auto;padding:clamp(12px,3vw,28px);background:linear-gradient(180deg,#e1eff9,#eef4ff)}
+.hero{overflow:hidden;border-radius:16px;border:2px solid #799ac6;background:#294976;color:white;box-shadow:0 5px 0 #b4cce7}
+.hero img{display:block;width:100%;height:clamp(135px,25vw,240px);object-fit:cover;object-position:center 45%;background:#95cbae}
+.hero div{padding:14px 20px 17px}.hero h1{font:700 clamp(1.8rem,4vw,2.65rem) Georgia,serif;margin:0}.hero p{margin:4px 0 0;color:#e5f1ff}
+h2,summary{color:#315384}p,small{color:#465b76}section,article{background:#fcfdff;padding:18px;border:1px solid #a4bbdb;border-radius:12px;margin:16px 0;box-shadow:0 2px 0 #c7d9ef}
+button,input,select{font:inherit;padding:9px;border-radius:8px;border:1px solid #8faed4;background:#f6faff;color:inherit;max-width:100%;box-sizing:border-box}
+button{cursor:pointer;background:linear-gradient(#4e78b2,#31558a);color:white;font-weight:650;border-color:#32578d;box-shadow:0 2px 0 #bccfe7}
+button:hover:not(:disabled){filter:brightness(1.09)}button:disabled{opacity:.5;cursor:default}:focus-visible{outline:3px solid #aa5900;outline-offset:2px}
+label{display:inline-grid;gap:5px;margin:5px}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bossList{list-style:none;padding:0;display:grid;gap:7px}
+#bossList li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#bossList{max-height:17rem;overflow:auto}
+#timers article{padding:12px;margin:8px 0}
+.panel>summary{font-size:1.3rem}.panel[open]>summary{margin-bottom:12px}
+#clearTimers{background:#914857;border-color:#79414e}
+article h3{margin:0}article p{margin:8px 0}.time{font-variant-numeric:tabular-nums;color:#345891;font-weight:700}.time.soon{color:#8c4a06}a{color:#2f568b}
+.sound{background:#edf5ff;border:1px solid #c1d5ee;border-radius:10px;padding:8px 10px;margin:12px 0}
+.sound p{margin:5px 0}summary{font-weight:700;cursor:pointer}
+.boss-title{display:flex;align-items:center;gap:10px}
+.boss-title img{width:48px;height:48px;object-fit:contain;flex:none;background:#edf5ff;border:1px solid #c1d5ee;border-radius:8px}
+#mapPreview{display:block;width:min(100%,480px);height:auto;margin-top:12px;border-radius:8px;cursor:crosshair}
+#mapPreview[hidden]{display:none}#mapFields input{width:7ch}#mapFields select{max-width:min(68vw,360px)}
+</style>
+<header class="hero">
+<img src="mvp-chibi.webp" alt="Aventureiros chibi consultam um mapa em uma vila de fantasia" width="2172" height="724">
+<div><h1>Timer de MVPs</h1><p>RO Classic Idle · Janela de respawn de chefes de mapa</p></div>
+</header>
+<section aria-labelledby="savedTitle">
+<details class="panel" id="savedPanel" open>
+<summary id="savedTitle">Timers registrados</summary>
+<button id="clearTimers" type="button" disabled>Limpar timers salvos</button>
+<p id="savedStatus" role="status" hidden></p>
+<div id="timers"></div>
+</details>
+</section>
+<section>
+<details class="panel" id="soundPanel">
+<summary>Alertas sonoros</summary>
+<div class="sound">
+<div class="row">
+<button id="soundToggle" type="button" aria-pressed="false">Ativar e testar som</button>
+<button id="soundTest" type="button">Ouvir prévia</button>
+<label>Tipo de alerta <select id="soundStyle">
+<option value="fanfare">Fanfarra de caça</option>
+<option value="fairy">Fada · Hey, listen!</option>
+<option value="voice">Voz · nome do MVP</option>
+<option value="bell">Sino de guilda</option>
+</select></label>
+<label>Avisar antes da janela <select id="soundLead"><option value="1">1 minuto</option><option value="3">3 minutos</option><option value="5" selected>5 minutos</option><option value="10">10 minutos</option><option value="15">15 minutos</option></select></label>
+</div>
+<p id="soundStatus" role="status">Ative o som nesta aba para receber os avisos.</p>
+</div>
+</details>
+</section>
+<section>
+<details class="panel" id="registerPanel" open>
+<summary>Registrar morte</summary>
+<div class="row">
+<label>MVP <select id="boss"></select></label>
+<label>Hora da morte <input id="death" type="datetime-local" step="1"></label>
+<button id="now" type="button">Usar hora atual</button>
+<button id="save">Registrar morte</button>
+</div>
+<details id="location" open>
+<summary>Local da morte e imagem</summary>
+<div class="row" id="mapFields">
+<label>Mapa <select id="map"></select></label>
+<label>Canal <input id="channel" type="number" min="1" step="1" value="1"></label>
+<label>Posição X <input id="coordX" type="number" min="0" step="1"></label>
+<label>Posição Y <input id="coordY" type="number" min="0" step="1"></label>
+</div>
+<div class="row" id="mapSize">
+<label>Largura em células <input id="mapWidth" type="number" min="1" step="1"></label>
+<label>Altura em células <input id="mapHeight" type="number" min="1" step="1"></label>
+</div>
+<canvas id="mapPreview" width="640" height="504" hidden aria-label="Minimapa com o local da morte"></canvas>
+<p id="mapMessage" role="status">Selecione o MVP para ver os mapas.</p>
+<button id="downloadMap" disabled>Baixar PNG</button>
+</details>
+<p id="message" role="status"></p>
+</details>
+</section>
+<section>
+<details class="panel">
+<summary>MVPs e mapas de nascimento</summary>
+<label>Buscar chefe ou mapa <input id="bossSearch" type="search"></label>
+<ul id="bossList"></ul>
+</details>
+</section>
+<p><a href="https://play.roclassicidle.com.br/ragidle/wiki/monstros.json">Dados de respawn da wiki</a> · Os registros ficam neste navegador.</p>
+<script>
+const catalog = [["Besouro-Ladrão Dourado","Golden Thief Bug","73","180"],["Eddga","Eddga","73","180"],["Flor do Luar","Moonlight Flower","73","180"],["Freeoni","Phreeoni","73","180"],["Drake","Drake","73","180"],["Tao Gunka","Tao Gunka","73","180"],["Samurai Encarnado","Samurai Specter","73","180"],["Doppelganger","Doppelganger","73","180"],["Hatii","Hatii","73","180"],["Serpente Suprema","Evil Snake Lord","73","180"],["Abelha-Rainha","Mistress","73","180"],["Senhor dos Orcs","Orc Lord","73","180"],["Orc Herói","Orc Hero","73","180"],["Cavaleiro da Tempestade","Stormy Knight","73","180"],["Osíris","Osiris","73","180"],["Senhor das Trevas","Dark Lord","73","180"],["Bispo Decadente","Fallen Bishop Hibram","73","180"],["Bafomé","Baphomet","73","180"],["Maya","Maya","73","180"],["Atroce","Atroce","73","180"],["Drácula","Dracula","73","180"],["Lady Branca","White Lady","73","180"],["Gopinich","Gopinich","73","180"],["RSX-0806","RSX-0806","73","180"],["Amon-Ra","Amon Ra","73","180"],["Lady Tanee","Lady Tanee","73","180"],["Pesar Noturno","Gloom Under Night","73","180"],["Detardeurus","Detardeurus","73","180"],["Kiel D-01","Kiel D-01","73","180"],["Faraó","Pharaoh","73","180"],["Senhor dos Mortos","Lord of the Dead","73","180"],["General Tartaruga","Turtle General","73","180"],["Vesper","Vesper","73","180"],["Memória de Thanatos","Memory of Thanatos","73","180"],["Valkyrie Randgris","Valkyrie Randgris","73","180"],["Ifrit","Ifrit","73","180"],["Wounded Morocc","Wounded Morocc","73","180"]];
+const el = id => document.getElementById(id);
+const bossSprites={"Besouro-Ladrão Dourado":"/ragidle/mobs/1086.png","Eddga":"/ragidle/mobs/1115.png","Flor do Luar":"/ragidle/mobs/1150.png","Freeoni":"/ragidle/mobs/1159.png","Drake":"/ragidle/mobs/1112.png","Tao Gunka":"/ragidle/mobs/1583.png","Samurai Encarnado":"/ragidle/mobs/1492.png","Doppelganger":"/ragidle/mobs/1046.png","Hatii":"/ragidle/mobs/1252.png","Serpente Suprema":"/ragidle/mobs/1418.png","Abelha-Rainha":"/ragidle/mobs/1059.png","Senhor dos Orcs":"/ragidle/mobs/1190.png","Orc Herói":"/ragidle/mobs/1087.png","Cavaleiro da Tempestade":"/ragidle/mobs/1251.png","Osíris":"/ragidle/mobs/1038.png","Senhor das Trevas":"/ragidle/mobs/1272.png","Bispo Decadente":"/ragidle/mobs/1871.png","Bafomé":"/ragidle/mobs/1039.png","Maya":"/ragidle/mobs/1147.png","Atroce":"/ragidle/mobs/1785.png","Drácula":"/ragidle/mobs/1389.png","Lady Branca":"/ragidle/mobs/1630.png","Gopinich":"/ragidle/mobs/1885.png","RSX-0806":"/ragidle/mobs/1623.png","Amon-Ra":"/ragidle/mobs/1511.png","Lady Tanee":"/ragidle/mobs/1688.png","Pesar Noturno":"/ragidle/mobs/1768.png","Detardeurus":"/ragidle/mobs/1719.png","Kiel D-01":"/ragidle/mobs/1734.png","Faraó":"/ragidle/mobs/1157.png","Senhor dos Mortos":"/ragidle/mobs/1373.png","General Tartaruga":"/ragidle/mobs/1312.png","Vesper":"/ragidle/mobs/1685.png","Memória de Thanatos":"/ragidle/mobs/1708.png","Valkyrie Randgris":"/ragidle/mobs/1751.png","Ifrit":"/ragidle/mobs/1832.png","Wounded Morocc":"/ragidle/mobs/1917.png"};
+const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const key = 'roclassicidle-mvp-timers-v1';
+const locationKey = key+'-locations';
+const mapCatalog = [["Besouro-Ladrão Dourado","prt_sewb4","Esgoto de Prontera (F4)","/ragidle/minimapas/prt_sewb4.webp",200,200],["Eddga","pay_fild11","Campo de Payon (Eddga)","/ragidle/minimapas/pay_fild11.webp",null,null],["Flor do Luar","pay_dun04","Caverna de Payon (4)","/ragidle/minimapas/pay_dun04.webp",240,240],["Freeoni","moc_fild17","Deserto de Sograt (17)","/ragidle/minimapas/moc_fild17.webp",400,400],["Drake","treasure02","Navio Afundado (F2)","/ragidle/minimapas/treasure02.webp",200,200],["Tao Gunka","beach_dun","Karu, a Caverna do Oeste","/ragidle/minimapas/beach_dun.webp",300,300],["Samurai Encarnado","ama_dun03","Masmorra de Amatsu (F3)","/ragidle/minimapas/ama_dun03.webp",240,240],["Doppelganger","gef_dun02","Calabouço de Geffen (F2)","/ragidle/minimapas/gef_dun02.webp",260,260],["Hatii","xmas_fild01","Campo de Lutie (01)","/ragidle/minimapas/xmas_fild01.webp",280,280],["Serpente Suprema","gon_dun03","Masmorra de Kunlun (F3)","/ragidle/minimapas/gon_dun03.webp",240,300],["Abelha-Rainha","mjolnir_04","Monte Mjolnir (04)","/ragidle/minimapas/mjolnir_04.webp",400,400],["Senhor dos Orcs","gef_fild10","Vila dos Orcs (Geffen)","/ragidle/minimapas/gef_fild10.webp",400,400],["Orc Herói","gef_fild02","Campo de Geffen (02)","/ragidle/minimapas/gef_fild02.webp",400,400],["Cavaleiro da Tempestade","xmas_dun02","Fábrica de Brinquedos (Lutie)","/ragidle/minimapas/xmas_dun02.webp",260,260],["Osíris","moc_pryd04","Pirâmides de Morocc (F4)","/ragidle/minimapas/moc_pryd04.webp",200,200],["Senhor das Trevas","gl_chyard","Cemitério de Glast Heim","/ragidle/minimapas/gl_chyard.webp",300,300],["Bispo Decadente","abbey02","Abadia Amaldiçoada (2)","/ragidle/minimapas/abbey02.webp",300,300],["Bafomé","prt_maze03","Labirinto de Prontera (F3)","/ragidle/minimapas/prt_maze03.webp",200,200],["Maya","anthell02","Formigueiro (02)","/ragidle/minimapas/anthell02.webp",300,300],["Atroce","ra_fild03","Campo de Rachel (03)","/ragidle/minimapas/ra_fild03.webp",400,400],["Atroce","ra_fild04","Campo de Rachel (04)","/ragidle/minimapas/ra_fild04.webp",400,400],["Drácula","gef_dun01","Calabouço de Geffen (1)","/ragidle/minimapas/gef_dun01.webp",300,300],["Lady Branca","lou_dun03","Suei Long Gon","/ragidle/minimapas/lou_dun03.webp",300,300],["Gopinich","mosk_dun03","Masmorra de Moscóvia (F3)","/ragidle/minimapas/mosk_dun03.webp",300,300],["RSX-0806","ein_dun02","Fábrica de Einbroch (2º andar)","/ragidle/minimapas/ein_dun02.webp",300,300],["Amon-Ra","moc_pryd06","Pirâmides de Morocc (F6)","/ragidle/minimapas/moc_pryd06.webp",204,204],["Lady Tanee","ayo_dun02","Templo Antigo de Ayothaya (F2)","/ragidle/minimapas/ayo_dun02.webp",300,300],["Pesar Noturno","ra_san05","Santuário de Rachel (5)","/ragidle/minimapas/ra_san05.webp",300,300],["Detardeurus","abyss_03","Lago Abismo (F3)","/ragidle/minimapas/abyss_03.webp",512,512],["Kiel D-01","kh_dun02","Fábrica de Robôs (2)","/ragidle/minimapas/kh_dun02.webp",240,240],["Faraó","in_sphinx5","Esfinge (F5)","/ragidle/minimapas/in_sphinx5.webp",200,200],["Senhor dos Mortos","niflheim","Niflheim, o Reino dos Mortos","/ragidle/minimapas/niflheim.webp",null,null],["General Tartaruga","tur_dun04","Palácio da Tartaruga (F4)","/ragidle/minimapas/tur_dun04.webp",200,200],["Vesper","jupe_core","Núcleo de Juperos","/ragidle/minimapas/jupe_core.webp",300,300],["Memória de Thanatos","tha_t12","Torre de Thanatos (F12)","/ragidle/minimapas/tha_t12.webp",null,null],["Valkyrie Randgris","odin_tem03","Templo de Odin (3)","/ragidle/minimapas/odin_tem03.webp",400,400],["Ifrit","thor_v03","Vulcão de Thor (F3)","/ragidle/minimapas/thor_v03.webp",300,300],["Wounded Morocc","moc_fild22b","Covil dos Chefes IV","/ragidle/minimapas/moc_fild22b.webp",null,null]];
+let records = {};
+let locations = {};
+try { records = JSON.parse(localStorage.getItem(key)) || {}; } catch {}
+try { locations = JSON.parse(localStorage.getItem(locationKey)) || {}; } catch {}
+const pad = n => String(n).padStart(2,'0');
+function inputDate(date) {
+  return [date.getFullYear(),pad(date.getMonth()+1),pad(date.getDate())].join('-') +
+    'T' + [pad(date.getHours()),pad(date.getMinutes()),pad(date.getSeconds())].join(':');
+}
+function persist() {
+  try {
+    localStorage.setItem(key,JSON.stringify(records));
+    localStorage.setItem(locationKey,JSON.stringify(locations));
+  }
+  catch { el('message').textContent='O navegador bloqueou o armazenamento local. Mantenha esta página aberta.'; }
+}
+const mapsFor = name=>mapCatalog.filter(row=>row[0]===name);
+const bossName = ()=>el('boss').value.split('|')[0];
+const bossLabel = (name,mapId)=>mapsFor(name).length>1&&mapId
+  ? name+' — '+mapsFor(name).find(row=>row[1]===mapId)?.[2] : name;
+const timerKey = (name,location)=>mapsFor(name).length>1&&location ? name+'|'+location.mapId : name;
+for(const [name,time] of Object.entries(records)) {
+  const location=locations[name], id=timerKey(name,location?.time===time?location:null);
+  if(id===name || records[id]!==undefined)continue;
+  records[id]=time;locations[id]=location;
+  delete records[name];delete locations[name];
+  persist();
+}
+function record(name,time,location=null) {
+  const id=timerKey(name,location);
+  if (!name || !Number.isFinite(time) || time > Date.now()+5000 || (records[id] ?? -Infinity) >= time) return false;
+  records[id]=time;
+  if(location)locations[id]={...location,time};
+  else delete locations[id];
+  persist();
+  render();
+  return true;
+}
+function render() {
+  const now=Date.now();
+  const fmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  el('timers').replaceChildren();
+  for (const [id,time] of Object.entries(records).sort((a,b)=>b[1]-a[1])) {
+    const name=id.split('|')[0];
+    const data=catalog.find(row=>row[0]===name);
+    if (!data || !Number.isFinite(time)) continue;
+    const start=time+data[2]*60000, end=time+data[3]*60000;
+    const remaining=Math.ceil(((now<start?start:end)-now)/1000);
+    const countdown=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60].map(pad).join(':');
+    const card=document.createElement('article');
+    const title=document.createElement('h3');title.className='boss-title';
+    if(bossSprites[name]) {
+      const portrait=document.createElement('img');
+      portrait.alt='';portrait.loading='lazy';portrait.decoding='async';
+      portrait.onerror=()=>portrait.remove();
+      portrait.src='https://play.roclassicidle.com.br'+bossSprites[name];
+      title.append(portrait);
+    }
+    title.append(document.createTextNode(bossLabel(name,id.split('|')[1])));
+    const status=document.createElement('p'); status.className='time';
+    status.dataset.start=start;status.dataset.end=end;
+    status.textContent=now<start?'Abre em '+countdown:now<end?'Janela aberta · termina em '+countdown:'Janela encerrada · estado atual desconhecido';
+    const dates=document.createElement('p');
+    dates.textContent='Morte '+fmt.format(time)+' · janela '+fmt.format(start)+' a '+fmt.format(end);
+    const remove=document.createElement('button'); remove.textContent='Remover'; remove.setAttribute('aria-label','Remover timer de '+name);
+    remove.onclick=()=>{delete records[id];delete locations[id];persist();render();};
+    const edit=document.createElement('button');edit.textContent='Editar local e hora';
+    edit.onclick=()=>openRecord(id,name,time);
+    const loc=locations[id]?.time===time?locations[id]:null;
+    const map=mapCatalog.find(entry=>entry[1]===loc?.mapId);
+    const place=document.createElement('p');
+    if(map)place.textContent=map[2]+' · Canal '+loc.channel+(loc.x==null?'':' · X '+loc.x+', Y '+loc.y);
+    else if(mapsFor(name).length>1)place.textContent='Mapa não identificado. Edite para escolher o local.';
+    const actions=document.createElement('div');actions.className='row';actions.append(edit,remove);
+    card.append(title,status,dates,place,actions);el('timers').append(card);
+  }
+  const empty=!el('timers').childElementCount;
+  el('clearTimers').disabled=empty;
+  if(empty)el('timers').textContent='Nenhuma morte registrada.';
+}
+el('clearTimers').onclick=()=>{
+  if(!Object.keys(records).length || !window.confirm('Limpar todos os timers salvos e suas coordenadas neste navegador?'))return;
+  records={};locations={};
+  endEdit();
+  persist();render();
+  el('savedStatus').hidden=false;
+  el('savedStatus').textContent='Timers salvos removidos.';
+};
+el('boss').add(new Option('Selecione o MVP',''));
+for (const [name] of [...catalog].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'))) {
+  const maps=mapsFor(name);
+  if(maps.length>1) {
+    for(const [,id] of maps)el('boss').add(new Option(bossLabel(name,id),name+'|'+id));
+  } else el('boss').add(new Option(name,name));
+}
+el('death').value=inputDate(new Date());
+let editing=null, mapImage=null, mapRequest=0;
+const mapCanvas=el('mapPreview');
+const mapContext=mapCanvas.getContext('2d');
+const selectedMap=()=>mapCatalog.find(row=>row[0]===bossName() && row[1]===el('map').value);
+const fieldNumber=id=>el(id).value===''?null:Number(el(id).value);
+function mapForm() {
+  const map=selectedMap();
+  if(!map)return null;
+  const channel=fieldNumber('channel'), width=fieldNumber('mapWidth'), height=fieldNumber('mapHeight');
+  const x=fieldNumber('coordX'),y=fieldNumber('coordY');
+  if(!Number.isInteger(channel)||channel<1)throw Error('Informe um canal válido.');
+  if((x===null)!==(y===null))throw Error('Informe X e Y juntos.');
+  if(x!==null && (![x,y].every(Number.isInteger)||x<0||y<0||
+    (width && x>=width)||(height && y>=height)))throw Error('As coordenadas precisam estar dentro do mapa.');
+  return {mapId:map[1],channel,width,height,x,y};
+}
+function mapBox(img) {
+  const columns=fieldNumber('mapWidth'),rows=fieldNumber('mapHeight');
+  const ratio=columns>0&&rows>0?columns/rows:img.width/img.height;
+  const sourceWidth=Math.min(img.width,img.height*ratio);
+  const sourceHeight=Math.min(img.height,img.width/ratio);
+  const scale=Math.min(600/sourceWidth,350/sourceHeight);
+  const w=sourceWidth*scale,h=sourceHeight*scale;
+  return {x:(640-w)/2,y:65+(350-h)/2,w,h,sourceWidth,sourceHeight};
+}
+function drawMap() {
+  const map=selectedMap();
+  if(!map||!mapImage)return;
+  const ctx=mapContext;
+  let location;
+  try {location=mapForm();} catch(error) {el('mapMessage').textContent=error.message;}
+  ctx.fillStyle='#141d2f';ctx.fillRect(0,0,640,504);
+  ctx.fillStyle='#eef2ff';ctx.font='bold 22px system-ui';ctx.fillText(bossName(),25,33,590);
+  ctx.fillStyle='#b8c3db';ctx.font='16px system-ui';ctx.fillText(map[2],25,57,590);
+  const box=mapBox(mapImage);
+  ctx.drawImage(mapImage,(mapImage.width-box.sourceWidth)/2,(mapImage.height-box.sourceHeight)/2,
+    box.sourceWidth,box.sourceHeight,box.x,box.y,box.w,box.h);
+  if(location?.x!=null && location.width>0 && location.height>0) {
+    const x=box.x+(location.x+.5)/location.width*box.w;
+    const y=box.y+(1-(location.y+.5)/location.height)*box.h;
+    ctx.beginPath();ctx.arc(x,y,10,0,2*Math.PI);
+    ctx.fillStyle='#ed293f';ctx.fill();
+    ctx.lineWidth=3;ctx.strokeStyle='#fff';ctx.stroke();
+  }
+  ctx.fillStyle='#eef2ff';ctx.font='bold 18px system-ui';
+  const point=location?.x!=null?'X '+location.x+' · Y '+location.y:'Sem coordenadas';
+  ctx.fillText(point+'  |  Canal '+(location?.channel??'–'),25,443,590);
+  const date=new Date(el('death').value);
+  const timeLabel=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  if(Number.isFinite(date.getTime())) {
+    const data=catalog.find(row=>row[0]===bossName());
+    const start=new Date(+date+data[2]*60000),end=new Date(+date+data[3]*60000);
+    ctx.font='15px system-ui';ctx.fillStyle='#b8c3db';
+    ctx.fillText('Morte '+timeLabel.format(date),25,467,590);
+    ctx.fillText('Respawn '+timeLabel.format(start)+' a '+timeLabel.format(end),25,489,590);
+  }
+  if(location)el('mapMessage').textContent=location.width>0&&location.height>0
+    ? 'Clique na imagem para estimar X e Y ou ajuste os números acima.'
+    : 'Informe o tamanho do mapa em células para posicionar o ponto. O PNG pode exibir as coordenadas mesmo sem o ponto.';
+  el('downloadMap').disabled=!location;
+}
+async function loadMap(location=null) {
+  const request=++mapRequest;
+  const map=selectedMap();
+  mapImage=null;mapCanvas.hidden=true;el('downloadMap').disabled=true;
+  for(const [id,value] of Object.entries({
+    channel:location?.channel??1,coordX:location?.x,coordY:location?.y,
+    mapWidth:location?.width??map?.[4],mapHeight:location?.height??map?.[5],
+  }))el(id).value=value??'';
+  el('mapMessage').textContent=map?'Carregando minimapa…':'Selecione o mapa para visualizar.';
+  if(!map)return;
+  const img=new Image();
+  img.crossOrigin='anonymous';img.src='https://play.roclassicidle.com.br'+map[3];
+  try {await img.decode();} catch {
+    if(request===mapRequest)el('mapMessage').textContent='Minimapa indisponível. Você ainda pode salvar as coordenadas.';
+    return;
+  }
+  if(request!==mapRequest)return;
+  mapImage=img;mapCanvas.hidden=false;drawMap();
+}
+function chooseBoss(location=null) {
+  const maps=mapsFor(bossName());
+  const fixed=el('boss').value.split('|')[1];
+  el('map').disabled=Boolean(fixed);
+  el('map').replaceChildren(new Option('Mapa não informado',''));
+  for(const [,id,label] of maps)el('map').add(new Option(label,id));
+  el('map').value=fixed??location?.mapId??(maps.length===1?maps[0][1]:'');
+  loadMap(location);
+}
+function openRecord(id,name,time) {
+  editing={id,time};
+  if(![...el('boss').options].some(option=>option.value===id))el('boss').add(new Option(name+' — mapa não identificado',id));
+  el('boss').value=id;el('death').value=inputDate(new Date(time));
+  chooseBoss(locations[id]?.time===time?locations[id]:null);
+  el('save').textContent='Atualizar timer';
+  el('registerPanel').open=true;el('location').open=true;el('death').focus();
+}
+function endEdit() {editing=null;el('save').textContent='Registrar morte';}
+el('boss').onchange=()=>{endEdit();chooseBoss();};
+el('map').onchange=()=>loadMap();
+el('now').onclick=()=>{el('death').value=inputDate(new Date());drawMap();};
+for(const id of ['channel','coordX','coordY','mapWidth','mapHeight','death'])el(id).oninput=drawMap;
+mapCanvas.onclick=event=>{
+  if(!mapImage)return;
+  const width=fieldNumber('mapWidth'),height=fieldNumber('mapHeight');
+  if(!(width>0 && height>0))return;
+  const rect=mapCanvas.getBoundingClientRect(),box=mapBox(mapImage);
+  const x=((event.clientX-rect.left)*640/rect.width-box.x)/box.w;
+  const y=((event.clientY-rect.top)*504/rect.height-box.y)/box.h;
+  if(x<0 || x>=1 || y<0 || y>=1)return;
+  el('coordX').value=Math.floor(x*width);
+  el('coordY').value=height-1-Math.floor(y*height);
+  drawMap();
+};
+el('downloadMap').onclick=()=>{
+  mapCanvas.toBlob(blob=>{
+    if(!blob)return;
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');link.href=url;
+    link.download='mvp-'+normalize(el('boss').value).replaceAll(' ','-')+'.png';
+    link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+  },'image/png');
+};
+chooseBoss();
+function listBosses() {
+  const list=el('bossList'),query=normalize(el('bossSearch').value);
+  list.replaceChildren();
+  for(const [name] of [...catalog].sort((a,b)=>a[0].localeCompare(b[0],'pt-BR'))) {
+    const maps=mapsFor(name);
+    for(const [,mapId,label] of maps.length?maps:[[name,'','Mapa não listado']]) {
+    if(!normalize(name+' '+label).includes(query))continue;
+    const row=document.createElement('li'),button=document.createElement('button');
+    button.textContent=maps.length>1?name+' — '+label:name;
+    button.onclick=()=>{
+      endEdit();el('boss').value=maps.length>1?name+'|'+mapId:name;el('death').value=inputDate(new Date());
+      chooseBoss(mapId?{mapId}:null);el('registerPanel').open=true;el('death').focus();
+    };
+    row.append(button);
+    if(maps.length<=1)row.append(document.createTextNode(' '+label));
+    list.append(row);
+    }
+  }
+  if(!list.childElementCount)list.textContent='Nenhum chefe encontrado.';
+}
+el('bossSearch').oninput=listBosses;
+listBosses();
+el('save').onclick=()=>{
+  try {
+    const name=bossName(),time=+new Date(el('death').value);
+    const location=mapForm();
+    if(mapsFor(name).length>1&&!location)throw Error('Escolha em qual mapa o MVP morreu.');
+    if(!location && (fieldNumber('coordX')!==null||fieldNumber('coordY')!==null))throw Error('Selecione o mapa das coordenadas.');
+    if(editing) {
+      const id=timerKey(name,location), previous=editing.id;
+      if(records[previous]!==editing.time)throw Error('O registro mudou. Abra o timer mais recente para editar.');
+      if(id!==previous && records[id]!==undefined)throw Error('Já existe um timer nesse mapa. Edite o registro correspondente.');
+      if(!Number.isFinite(time)||time>Date.now()+5000)throw Error('Informe uma hora de morte válida.');
+      if(id!==previous){delete records[previous];delete locations[previous];}
+      records[id]=time;
+      if(location)locations[id]={...location,time};else delete locations[id];
+      persist();render();endEdit();
+    } else if(!record(name,time,location))throw Error('Confira o MVP e a hora. A morte deve ser posterior à anterior.');
+    el('message').textContent='Timer salvo.';
+  } catch(error) {el('message').textContent=error.message;}
+};
+const soundKey=key+'-lead';
+const styleKey=key+'-sound-style';
+const soundPatterns={
+  fanfare:{type:'triangle',notes:[523.25,659.25,783.99,1046.5,783.99,1046.5],spacing:.16,decay:.30,peak:.29},
+  fairy:{type:'sine',notes:[880,1318.51,1760],spacing:.11,decay:.24,peak:.24},
+  voice:{type:'triangle',notes:[659.25,987.77],spacing:.15,decay:.26,peak:.24},
+  bell:{type:'sine',notes:[392,587.33,392],spacing:.30,decay:.62,peak:.34},
+};
+try {
+  const savedLead=localStorage.getItem(soundKey);
+  if(['1','3','5','10','15'].includes(savedLead))el('soundLead').value=savedLead;
+  const style=localStorage.getItem(styleKey);
+  if(Object.hasOwn(soundPatterns,style))el('soundStyle').value=style;
+} catch {}
+el('soundStyle').onchange=()=>{
+  try {localStorage.setItem(styleKey,el('soundStyle').value);} catch {}
+};
+el('soundLead').onchange=()=>{
+  try {localStorage.setItem(soundKey,el('soundLead').value);} catch {}
+  updateTimers();
+};
+let audioContext, soundEnabled=false;
+const sounded=new Set();
+function playChime(names=['Atroce']) {
+  const style=el('soundStyle').value;
+  const {type,notes,spacing,decay,peak}=soundPatterns[style]??soundPatterns.fanfare;
+  const start=audioContext.currentTime;
+  notes.forEach((pitch,index)=>{
+    const time=start+index*spacing;
+    const oscillator=audioContext.createOscillator(), volume=audioContext.createGain();
+    oscillator.type=type;oscillator.frequency.value=pitch;
+    volume.gain.setValueAtTime(.001,time);
+    volume.gain.exponentialRampToValueAtTime(peak,time+.025);
+    volume.gain.exponentialRampToValueAtTime(.001,time+decay);
+    oscillator.connect(volume);volume.connect(audioContext.destination);
+    oscillator.start(time);oscillator.stop(time+decay+.01);
+  });
+  if((style==='fairy'||style==='voice') && window.speechSynthesis && window.SpeechSynthesisUtterance) {
+    const utterance=new SpeechSynthesisUtterance(style==='fairy'?'Hey, listen!':
+      'Atenção! A janela de '+names.join(', ')+' vai abrir.');
+    utterance.lang=style==='fairy'?'en-US':'pt-BR';
+    utterance.pitch=style==='fairy'?1.5:1;
+    utterance.volume=1;
+    speechSynthesis.speak(utterance);
+  }
+}
+async function previewSound(){
+  audioContext??=new (window.AudioContext||window.webkitAudioContext)();
+  await audioContext.resume();
+  playChime();
+}
+el('soundTest').onclick=async()=>{
+  try {await previewSound();}
+  catch {el('soundStatus').textContent='O navegador não conseguiu tocar a prévia.';}
+};
+el('soundToggle').onclick=async()=>{
+  if(soundEnabled) {
+    soundEnabled=false;
+    el('soundToggle').textContent='Ativar e testar som';
+    el('soundToggle').setAttribute('aria-pressed','false');
+    el('soundStatus').textContent='Avisos sonoros desativados.';
+    return;
+  }
+  try {
+    await previewSound();
+    soundEnabled=true;
+    el('soundToggle').textContent='Desativar som';
+    el('soundToggle').setAttribute('aria-pressed','true');
+    el('soundStatus').textContent='Som ativo enquanto esta aba estiver aberta.';
+  } catch {
+    el('soundStatus').textContent='O navegador não conseguiu liberar o áudio. Tente ativar novamente.';
+  }
+};
+function updateTimers(){
+  const now=Date.now();
+  const lead=Number(el('soundLead').value);
+  const notices=[];
+  for(const status of el('timers').querySelectorAll('.time')) {
+    const start=+status.dataset.start,end=+status.dataset.end;
+    const remaining=Math.ceil(((now<start?start:end)-now)/1000);
+    const countdown=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60].map(pad).join(':');
+    status.textContent=now<start?'Abre em '+countdown:now<end?'Janela aberta · termina em '+countdown:'Janela encerrada · estado atual desconhecido';
+    const soon=now<start&&start-now<=lead*60000;
+    status.classList.toggle('soon',soon);
+    if(soon && soundEnabled && audioContext.state==='running') {
+      const name=status.closest('article').querySelector('h3').textContent;
+      const event=JSON.stringify([name,start]);
+      if(!sounded.has(event)){sounded.add(event);notices.push(name);}
+    }
+  }
+  if(notices.length) {
+    playChime(notices);
+    el('soundStatus').textContent='Janela prestes a abrir: '+notices.join(', ')+'.';
+  }
+}
+setInterval(updateTimers,1000);render();updateTimers();
+</script>
+</html>
