@@ -3,6 +3,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Timer de MVPs · RO Classic Idle</title>
+<script>
+try {
+  const theme=localStorage.getItem('mvp-theme');
+  if(theme==='light'||theme==='dark')document.documentElement.dataset.theme=theme;
+} catch {}
+</script>
 <style>
 :root{color-scheme:light;font:16px system-ui;background:#e1eff9;color:#20334d}
 body{max-width:920px;margin:auto;padding:clamp(12px,3vw,28px);background:linear-gradient(180deg,#e1eff9,#eef4ff)}
@@ -28,7 +34,25 @@ article h3{margin:0}article p{margin:8px 0}.time{font-variant-numeric:tabular-nu
 .boss-title img{width:48px;height:48px;object-fit:contain;flex:none;background:#edf5ff;border:1px solid #c1d5ee;border-radius:8px}
 #mapPreview{display:block;width:min(100%,480px);height:auto;margin-top:12px;border-radius:8px;cursor:crosshair}
 #mapPreview[hidden]{display:none}#mapFields input{width:7ch}#mapFields select{max-width:min(68vw,360px)}
+.theme-picker{display:flex;justify-content:flex-end;margin:5px 0 10px}
+.theme-picker label{display:flex;align-items:center;margin:0}
+:root{--dark-bg:#111927;--dark-panel:#1c283b;--dark-inset:#172235;--dark-border:#3d5576;--dark-text:#e7edf9;--dark-muted:#bac9e0;--dark-accent:#a9ccff;--dark-shadow:#101827}
+:root[data-theme="dark"]{color-scheme:dark}
+@media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark}}
+:root{background:var(--page-background,#e1eff9)}
+body{background:var(--body-background,linear-gradient(180deg,#e1eff9,#eef4ff));color:var(--body-text,#20334d)}
+section,article{background:var(--panel,#fcfdff);border-color:var(--border,#a4bbdb);box-shadow:0 2px 0 var(--panel-shadow,#c7d9ef)}
+h2,summary,.time,a{color:var(--accent,#315384)}
+p,small{color:var(--muted,#465b76)}
+.time.soon{color:var(--soon,#8c4a06)}
+input,select{background:var(--inset,#f6faff);border-color:var(--border,#8faed4)}
+.sound,.boss-title img{background:var(--inset,#edf5ff);border-color:var(--border,#c1d5ee)}
+:root[data-theme="dark"]{--page-background:var(--dark-bg);--body-background:var(--dark-bg);--body-text:var(--dark-text);--panel:var(--dark-panel);--inset:var(--dark-inset);--border:var(--dark-border);--muted:var(--dark-muted);--accent:var(--dark-accent);--soon:#ffcb82;--panel-shadow:var(--dark-shadow)}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme]){--page-background:var(--dark-bg);--body-background:var(--dark-bg);--body-text:var(--dark-text);--panel:var(--dark-panel);--inset:var(--dark-inset);--border:var(--dark-border);--muted:var(--dark-muted);--accent:var(--dark-accent);--soon:#ffcb82;--panel-shadow:var(--dark-shadow)}
+}
 </style>
+<div class="theme-picker"><label>Tema <select id="theme"><option value="auto">Automático</option><option value="light">Claro</option><option value="dark">Escuro</option></select></label></div>
 <header class="hero">
 <img src="mvp-chibi.webp" alt="Aventureiros chibi consultam um mapa em uma vila de fantasia" width="2172" height="724">
 <div><h1>Timer de MVPs</h1><p>RO Classic Idle · Janela de respawn de chefes de mapa</p></div>
@@ -99,6 +123,13 @@ article h3{margin:0}article p{margin:8px 0}.time{font-variant-numeric:tabular-nu
 <script>
 const catalog = [["Besouro-Ladrão Dourado","Golden Thief Bug","73","180"],["Eddga","Eddga","73","180"],["Flor do Luar","Moonlight Flower","73","180"],["Freeoni","Phreeoni","73","180"],["Drake","Drake","73","180"],["Tao Gunka","Tao Gunka","73","180"],["Samurai Encarnado","Samurai Specter","73","180"],["Doppelganger","Doppelganger","73","180"],["Hatii","Hatii","73","180"],["Serpente Suprema","Evil Snake Lord","73","180"],["Abelha-Rainha","Mistress","73","180"],["Senhor dos Orcs","Orc Lord","73","180"],["Orc Herói","Orc Hero","73","180"],["Cavaleiro da Tempestade","Stormy Knight","73","180"],["Osíris","Osiris","73","180"],["Senhor das Trevas","Dark Lord","73","180"],["Bispo Decadente","Fallen Bishop Hibram","73","180"],["Bafomé","Baphomet","73","180"],["Maya","Maya","73","180"],["Atroce","Atroce","73","180"],["Drácula","Dracula","73","180"],["Lady Branca","White Lady","73","180"],["Gopinich","Gopinich","73","180"],["RSX-0806","RSX-0806","73","180"],["Amon-Ra","Amon Ra","73","180"],["Lady Tanee","Lady Tanee","73","180"],["Pesar Noturno","Gloom Under Night","73","180"],["Detardeurus","Detardeurus","73","180"],["Kiel D-01","Kiel D-01","73","180"],["Faraó","Pharaoh","73","180"],["Senhor dos Mortos","Lord of the Dead","73","180"],["General Tartaruga","Turtle General","73","180"],["Vesper","Vesper","73","180"],["Memória de Thanatos","Memory of Thanatos","73","180"],["Valkyrie Randgris","Valkyrie Randgris","73","180"],["Ifrit","Ifrit","73","180"],["Wounded Morocc","Wounded Morocc","73","180"]];
 const el = id => document.getElementById(id);
+el('theme').value=document.documentElement.dataset.theme??'auto';
+el('theme').onchange=()=>{
+  const theme=el('theme').value;
+  if(theme==='auto')delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme=theme;
+  try{localStorage.setItem('mvp-theme',theme);}catch{}
+};
 const bossSprites={"Besouro-Ladrão Dourado":"/ragidle/mobs/1086.png","Eddga":"/ragidle/mobs/1115.png","Flor do Luar":"/ragidle/mobs/1150.png","Freeoni":"/ragidle/mobs/1159.png","Drake":"/ragidle/mobs/1112.png","Tao Gunka":"/ragidle/mobs/1583.png","Samurai Encarnado":"/ragidle/mobs/1492.png","Doppelganger":"/ragidle/mobs/1046.png","Hatii":"/ragidle/mobs/1252.png","Serpente Suprema":"/ragidle/mobs/1418.png","Abelha-Rainha":"/ragidle/mobs/1059.png","Senhor dos Orcs":"/ragidle/mobs/1190.png","Orc Herói":"/ragidle/mobs/1087.png","Cavaleiro da Tempestade":"/ragidle/mobs/1251.png","Osíris":"/ragidle/mobs/1038.png","Senhor das Trevas":"/ragidle/mobs/1272.png","Bispo Decadente":"/ragidle/mobs/1871.png","Bafomé":"/ragidle/mobs/1039.png","Maya":"/ragidle/mobs/1147.png","Atroce":"/ragidle/mobs/1785.png","Drácula":"/ragidle/mobs/1389.png","Lady Branca":"/ragidle/mobs/1630.png","Gopinich":"/ragidle/mobs/1885.png","RSX-0806":"/ragidle/mobs/1623.png","Amon-Ra":"/ragidle/mobs/1511.png","Lady Tanee":"/ragidle/mobs/1688.png","Pesar Noturno":"/ragidle/mobs/1768.png","Detardeurus":"/ragidle/mobs/1719.png","Kiel D-01":"/ragidle/mobs/1734.png","Faraó":"/ragidle/mobs/1157.png","Senhor dos Mortos":"/ragidle/mobs/1373.png","General Tartaruga":"/ragidle/mobs/1312.png","Vesper":"/ragidle/mobs/1685.png","Memória de Thanatos":"/ragidle/mobs/1708.png","Valkyrie Randgris":"/ragidle/mobs/1751.png","Ifrit":"/ragidle/mobs/1832.png","Wounded Morocc":"/ragidle/mobs/1917.png"};
 const normalize = value => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const key = 'roclassicidle-mvp-timers-v1';
