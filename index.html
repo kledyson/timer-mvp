@@ -25,11 +25,28 @@ label{display:inline-grid;gap:5px;margin:5px}
 #bossList li{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 #bossList{max-height:17rem;overflow:auto}
 #timers article{padding:12px;margin:8px 0}
+.timer-with-map{display:grid;grid-template-columns:minmax(0,1fr) minmax(100px,160px);gap:14px;align-items:center}
+.timer-map{margin:0;min-width:0}
+.timer-map-view{display:block;position:relative;overflow:hidden;background:#121b29;border-radius:8px}
+.timer-map-view img{display:block;width:100%;height:100%;object-fit:cover;position:absolute;inset:0}
+.timer-map figcaption{font-size:.875rem;margin-top:4px;text-align:center}
+.timer-pin{position:absolute;width:13px;height:13px;box-sizing:border-box;border:2px solid #fff;border-radius:50%;background:#e32242;box-shadow:0 1px 4px #000;transform:translate(-50%,-50%)}
+@media(max-width:480px){.timer-with-map{grid-template-columns:1fr}.timer-map{max-width:160px}}
 .panel>summary{font-size:1.3rem}.panel[open]>summary{margin-bottom:12px}
 #clearTimers{background:#914857;border-color:#79414e}
 article h3{margin:0}article p{margin:8px 0}.time{font-variant-numeric:tabular-nums;color:#345891;font-weight:700}.time.soon{color:#8c4a06}a{color:#2f568b}
 .sound{background:#edf5ff;border:1px solid #c1d5ee;border-radius:10px;padding:8px 10px;margin:12px 0}
 .sound p{margin:5px 0}summary{font-weight:700;cursor:pointer}
+#message{margin:0}
+#message:not(:empty){margin:10px 0;padding:10px 12px;border:2px solid currentColor;border-radius:8px;font-weight:700}
+#message[data-state="success"]{color:#126146}
+#message[data-state="error"]{color:#a82b3e}
+:root[data-theme="dark"] #message[data-state="success"]{color:#86efbd}
+:root[data-theme="dark"] #message[data-state="error"]{color:#ffadb9}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme]) #message[data-state="success"]{color:#86efbd}
+  :root:not([data-theme]) #message[data-state="error"]{color:#ffadb9}
+}
 .boss-title{display:flex;align-items:center;gap:10px}
 .boss-title img{width:48px;height:48px;object-fit:contain;flex:none;background:#edf5ff;border:1px solid #c1d5ee;border-radius:8px}
 #mapPreview{display:block;width:min(100%,480px);height:auto;margin-top:12px;border-radius:8px;cursor:crosshair}
@@ -94,6 +111,7 @@ input,select{background:var(--inset,#f6faff);border-color:var(--border,#8faed4)}
 <button id="now" type="button">Usar hora atual</button>
 <button id="save">Registrar morte</button>
 </div>
+<p id="message" role="status" aria-atomic="true"></p>
 <details id="location" open>
 <summary>Local da morte e imagem</summary>
 <div class="row" id="mapFields">
@@ -110,7 +128,6 @@ input,select{background:var(--inset,#f6faff);border-color:var(--border,#8faed4)}
 <p id="mapMessage" role="status">Selecione o MVP para ver os mapas.</p>
 <button id="downloadMap" disabled>Baixar PNG</button>
 </details>
-<p id="message" role="status"></p>
 </details>
 </section>
 <section>
@@ -210,11 +227,39 @@ function render() {
     if(map)place.textContent=map[2]+' · Canal '+loc.channel+(loc.x==null?'':' · X '+loc.x+', Y '+loc.y);
     else if(mapsFor(name).length>1)place.textContent='Mapa não identificado. Edite para escolher o local.';
     const actions=document.createElement('div');actions.className='row';actions.append(edit,remove);
-    card.append(title,status,dates,place,actions);el('timers').append(card);
+    const info=document.createElement('div');info.append(title,status,dates,place,actions);
+    card.append(info);
+    if(map?.[3]) {
+      const preview=savedMapPreview(map,loc);
+      card.classList.add('timer-with-map');card.append(preview);
+    }
+    el('timers').append(card);
   }
   const empty=!el('timers').childElementCount;
   el('clearTimers').disabled=empty;
   if(empty)el('timers').textContent='Nenhuma morte registrada.';
+}
+function savedMapPreview(map,location) {
+  const figure=document.createElement('figure');figure.className='timer-map';
+  const view=document.createElement('div');view.className='timer-map-view';
+  const img=document.createElement('img');img.loading='lazy';img.decoding='async';
+  img.alt='Minimapa de '+map[2];
+  const width=location.width||map[4],height=location.height||map[5];
+  const canPin=width>0&&height>0&&location.x>=0&&location.x<width&&location.y>=0&&location.y<height&&location.x!=null&&location.y!=null;
+  view.style.aspectRatio=width>0&&height>0?width+' / '+height:'16 / 9';
+  view.append(img);
+  if(canPin) {
+    const pin=document.createElement('span');pin.className='timer-pin';
+    pin.style.left=(location.x+.5)*100/width+'%';
+    pin.style.top=(1-(location.y+.5)/height)*100+'%';
+    pin.setAttribute('aria-hidden','true');view.append(pin);
+  }
+  const caption=document.createElement('figcaption');
+  caption.textContent=location.x==null?'Sem coordenadas':'X '+location.x+' · Y '+location.y;
+  if(location.x!=null&&!canPin)caption.textContent+=' · posição sem escala';
+  img.onerror=()=>{view.hidden=true;caption.textContent+=' · minimapa indisponível';};
+  img.src='https://play.roclassicidle.com.br'+map[3];
+  figure.append(view,caption);return figure;
 }
 el('clearTimers').onclick=()=>{
   if(!Object.keys(records).length || !window.confirm('Limpar todos os timers salvos e suas coordenadas neste navegador?'))return;
@@ -379,6 +424,9 @@ function listBosses() {
 el('bossSearch').oninput=listBosses;
 listBosses();
 el('save').onclick=()=>{
+  const feedback=el('message');
+  feedback.textContent='';
+  const updating=Boolean(editing);
   try {
     const name=bossName(),time=+new Date(el('death').value);
     const location=mapForm();
@@ -394,8 +442,17 @@ el('save').onclick=()=>{
       if(location)locations[id]={...location,time};else delete locations[id];
       persist();render();endEdit();
     } else if(!record(name,time,location))throw Error('Confira o MVP e a hora. A morte deve ser posterior à anterior.');
-    el('message').textContent='Timer salvo.';
-  } catch(error) {el('message').textContent=error.message;}
+    if(feedback.textContent) {
+      feedback.dataset.state='error';
+      feedback.textContent='Timer registrado nesta aba. '+feedback.textContent;
+      return;
+    }
+    feedback.dataset.state='success';
+    feedback.textContent='✓ '+bossLabel(name,location?.mapId)+(updating?' — timer atualizado.':' — morte registrada.');
+  } catch(error) {
+    feedback.dataset.state='error';
+    feedback.textContent=error.message;
+  }
 };
 const soundKey=key+'-lead';
 const styleKey=key+'-sound-style';
