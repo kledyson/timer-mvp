@@ -221,6 +221,7 @@ function render() {
     }
     title.append(document.createTextNode(bossLabel(name,id.split('|')[1])));
     const status=document.createElement('p'); status.className='time';
+    const alertStatus=document.createElement('p');alertStatus.className='timer-alert-status';
     status.dataset.start=start;status.dataset.end=end;
     status.textContent=now<start?'Abre em '+countdown:now<end?'Janela aberta · termina em '+countdown:'Janela encerrada · estado atual desconhecido';
     const dates=document.createElement('p');
@@ -235,7 +236,7 @@ function render() {
     if(map)place.textContent=map[2]+' · Canal '+loc.channel+(loc.x==null?'':' · X '+loc.x+', Y '+loc.y);
     else if(mapsFor(name).length>1)place.textContent='Mapa não identificado. Edite para escolher o local.';
     const actions=document.createElement('div');actions.className='row';actions.append(edit,remove);
-    const info=document.createElement('div');info.append(title,status,dates,place,actions);
+    const info=document.createElement('div');info.append(title,status,alertStatus,dates,place,actions);
     card.append(info);
     if(map?.[3]) {
       const preview=savedMapPreview(map,loc);
@@ -246,6 +247,9 @@ function render() {
   const empty=!el('timers').childElementCount;
   el('clearTimers').disabled=empty;
   if(empty)el('timers').textContent='Nenhuma morte registrada.';
+}
+function mapImageSource(map) {
+  return map[1]==='gef_fild10'?'./gef_fild10.webp':'https://play.roclassicidle.com.br'+map[3];
 }
 function savedMapPreview(map,location) {
   const figure=document.createElement('figure');figure.className='timer-map';
@@ -266,7 +270,7 @@ function savedMapPreview(map,location) {
   caption.textContent=location.x==null?'Sem coordenadas':'X '+location.x+' · Y '+location.y;
   if(location.x!=null&&!canPin)caption.textContent+=' · posição sem escala';
   img.onerror=()=>{view.hidden=true;caption.textContent+=' · minimapa indisponível';};
-  img.src='https://play.roclassicidle.com.br'+map[3];
+  img.src=mapImageSource(map);
   figure.append(view,caption);return figure;
 }
 el('clearTimers').onclick=()=>{
@@ -357,7 +361,7 @@ async function loadMap(location=null) {
   el('mapMessage').textContent=map?'Carregando minimapa…':'Selecione o mapa para visualizar.';
   if(!map)return;
   const img=new Image();
-  img.crossOrigin='anonymous';img.src='https://play.roclassicidle.com.br'+map[3];
+  img.crossOrigin='anonymous';img.src=mapImageSource(map);
   try {await img.decode();} catch {
     if(request===mapRequest)el('mapMessage').textContent='Minimapa indisponível. Você ainda pode salvar as coordenadas.';
     return;
@@ -485,7 +489,7 @@ el('soundLead').onchange=()=>{
 };
 let audioContext, soundEnabled=false;
 const sounded=new Set();
-function playChime(names=['Atroce']) {
+function playChime(names=['Atroce'],windowOpen=false) {
   const style=el('soundStyle').value;
   if(style==='lula') {
     const clip=new Audio('./alerta-lula.mp3');
@@ -509,7 +513,7 @@ function playChime(names=['Atroce']) {
   });
   if((style==='fairy'||style==='voice') && window.speechSynthesis && window.SpeechSynthesisUtterance) {
     const utterance=new SpeechSynthesisUtterance(style==='fairy'?'Hey, listen!':
-      'Atenção! A janela de '+names.join(', ')+' vai abrir.');
+      'Atenção! Confira a janela de respawn de '+names.join(', ')+(windowOpen?' agora.':'.'));
     utterance.lang=style==='fairy'?'en-US':'pt-BR';
     utterance.pitch=style==='fairy'?1.5:1;
     utterance.volume=1;
@@ -531,6 +535,7 @@ el('soundToggle').onclick=async()=>{
     el('soundToggle').textContent='Ativar e testar som';
     el('soundToggle').setAttribute('aria-pressed','false');
     el('soundStatus').textContent='Avisos sonoros desativados.';
+    updateTimers();
     return;
   }
   try {
@@ -539,6 +544,7 @@ el('soundToggle').onclick=async()=>{
     el('soundToggle').textContent='Desativar som';
     el('soundToggle').setAttribute('aria-pressed','true');
     el('soundStatus').textContent='Som ativo enquanto esta aba estiver aberta.';
+    updateTimers();
   } catch {
     el('soundStatus').textContent='O navegador não conseguiu liberar o áudio. Tente ativar novamente.';
   }
@@ -554,17 +560,31 @@ function updateTimers(){
     status.textContent=now<start?'Abre em '+countdown:now<end?'Janela aberta · termina em '+countdown:'Janela encerrada · estado atual desconhecido';
     const soon=now<start&&start-now<=lead*60000;
     status.classList.toggle('soon',soon);
-    if(soon && soundEnabled && audioContext.state==='running') {
-      const name=status.closest('article').querySelector('h3').textContent;
-      const event=JSON.stringify([name,start]);
-      if(!sounded.has(event)){sounded.add(event);notices.push(name);}
+    const card=status.closest('article');
+    const name=card.querySelector('h3').textContent;
+    const event=JSON.stringify([name,start]);
+    const alertAt=start-lead*60000;
+    if(now>=alertAt && now<end && soundEnabled && audioContext.state==='running' && !sounded.has(event)) {
+      sounded.add(event);
+      notices.push({name,open:now>=start});
+    }
+    const alert=card.querySelector('.timer-alert-status');
+    if(now>=end)alert.textContent='Aviso sonoro encerrado com a janela.';
+    else if(!soundEnabled)alert.textContent='Aviso sonoro desativado nesta aba.';
+    else if(sounded.has(event))alert.textContent='Aviso sonoro acionado.';
+    else if(now>=alertAt)alert.textContent='Aviso aguardando o áudio do navegador.';
+    else {
+      const seconds=Math.ceil((alertAt-now)/1000);
+      alert.textContent='Aviso sonoro em '+[Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60].map(pad).join(':');
     }
   }
   if(notices.length) {
-    playChime(notices);
-    el('soundStatus').textContent='Janela prestes a abrir: '+notices.join(', ')+'.';
+    const names=notices.map(notice=>notice.name);
+    playChime(names,notices.some(notice=>notice.open));
+    el('soundStatus').textContent='Aviso de respawn: '+names.join(', ')+'.';
   }
 }
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)updateTimers();});
 setInterval(updateTimers,1000);render();updateTimers();
 </script>
 </html>
