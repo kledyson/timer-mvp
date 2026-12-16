@@ -139,7 +139,15 @@ input,select{background:var(--inset,#f6faff);border-color:var(--border,#8faed4)}
 </section>
 <p><a href="https://play.roclassicidle.com.br/ragidle/wiki/monstros.json">Dados de respawn da wiki</a> · Os registros ficam neste navegador.</p>
 <script>
-const catalog = [["Besouro-Ladrão Dourado","Golden Thief Bug","73","180"],["Eddga","Eddga","73","180"],["Flor do Luar","Moonlight Flower","73","180"],["Freeoni","Phreeoni","73","180"],["Drake","Drake","73","180"],["Tao Gunka","Tao Gunka","73","180"],["Samurai Encarnado","Samurai Specter","73","180"],["Doppelganger","Doppelganger","73","180"],["Hatii","Hatii","73","180"],["Serpente Suprema","Evil Snake Lord","73","180"],["Abelha-Rainha","Mistress","73","180"],["Senhor dos Orcs","Orc Lord","73","180"],["Orc Herói","Orc Hero","73","180"],["Cavaleiro da Tempestade","Stormy Knight","73","180"],["Osíris","Osiris","73","180"],["Senhor das Trevas","Dark Lord","73","180"],["Bispo Decadente","Fallen Bishop Hibram","73","180"],["Bafomé","Baphomet","73","180"],["Maya","Maya","73","180"],["Atroce","Atroce","73","180"],["Drácula","Dracula","73","180"],["Lady Branca","White Lady","73","180"],["Gopinich","Gopinich","73","180"],["RSX-0806","RSX-0806","73","180"],["Amon-Ra","Amon Ra","73","180"],["Lady Tanee","Lady Tanee","73","180"],["Pesar Noturno","Gloom Under Night","73","180"],["Detardeurus","Detardeurus","73","180"],["Kiel D-01","Kiel D-01","73","180"],["Faraó","Pharaoh","73","180"],["Senhor dos Mortos","Lord of the Dead","73","180"],["General Tartaruga","Turtle General","73","180"],["Vesper","Vesper","73","180"],["Memória de Thanatos","Memory of Thanatos","73","180"],["Valkyrie Randgris","Valkyrie Randgris","73","180"],["Ifrit","Ifrit","73","180"],["Wounded Morocc","Wounded Morocc","73","180"]];
+// Os intervalos do catálogo são em segundos, incluindo o adicional de até 10 minutos.
+const catalog = [["Besouro-Ladrão Dourado","Golden Thief Bug",3600,4200],["Eddga","Eddga",7200,7800],["Flor do Luar","Moonlight Flower",3600,4200],["Freeoni","Phreeoni",7200,7800],["Drake","Drake",7200,7800],["Tao Gunka","Tao Gunka",14400,15000],["Samurai Encarnado","Samurai Specter",5460,6060],["Doppelganger","Doppelganger",7200,7800],["Hatii","Hatii",7200,7800],["Serpente Suprema","Evil Snake Lord",5650,6250],["Abelha-Rainha","Mistress",7200,7800],["Senhor dos Orcs","Orc Lord",7200,7800],["Orc Herói","Orc Hero",14400,15000],["Cavaleiro da Tempestade","Stormy Knight",3600,4200],["Osíris","Osiris",3600,4200],["Senhor das Trevas","Dark Lord",3600,4200],["Bispo Decadente","Fallen Bishop Hibram",7200,7800],["Bafomé","Baphomet",7200,7800],["Maya","Maya",7200,7800],["Atroce","Atroce",10800,15000],["Drácula","Dracula",3600,4200],["Lady Branca","White Lady",7000,7600],["Gopinich","Gopinich",7200,7800],["RSX-0806","RSX-0806",7500,8100],["Amon-Ra","Amon Ra",3600,4200],["Lady Tanee","Lady Tanee",14400,15000],["Pesar Noturno","Gloom Under Night",14400,15000],["Detardeurus","Detardeurus",10800,11400],["Kiel D-01","Kiel D-01",7200,7800],["Faraó","Pharaoh",3600,4200],["Senhor dos Mortos","Lord of the Dead",21600,22200],["General Tartaruga","Turtle General",3600,4200],["Vesper","Vesper",7200,7800],["Memória de Thanatos","Memory of Thanatos",21600,22200],["Valkyrie Randgris","Valkyrie Randgris",14400,15000],["Ifrit","Ifrit",14400,15000],["Wounded Morocc","Wounded Morocc",14400,15000]];
+function respawnWindow(death,[name,,minimum,maximum],mapId) {
+  if(name==='Atroce' && (mapId==='ra_fild03'||mapId==='ra_fild04')) {
+    minimum=mapId==='ra_fild03'?10800:14400;
+    maximum=minimum+600;
+  }
+  return [death+minimum*1000,death+maximum*1000];
+}
 const el = id => document.getElementById(id);
 el('theme').value=document.documentElement.dataset.theme??'auto';
 el('theme').onchange=()=>{
@@ -193,13 +201,13 @@ function record(name,time,location=null) {
 }
 function render() {
   const now=Date.now();
-  const fmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  const fmt=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'medium'});
   el('timers').replaceChildren();
   for (const [id,time] of Object.entries(records).sort((a,b)=>b[1]-a[1])) {
     const name=id.split('|')[0];
     const data=catalog.find(row=>row[0]===name);
     if (!data || !Number.isFinite(time)) continue;
-    const start=time+data[2]*60000, end=time+data[3]*60000;
+    const [start,end]=respawnWindow(time,data,id.split('|')[1]);
     const remaining=Math.ceil(((now<start?start:end)-now)/1000);
     const countdown=[Math.floor(remaining/3600),Math.floor(remaining/60)%60,remaining%60].map(pad).join(':');
     const card=document.createElement('article');
@@ -325,10 +333,10 @@ function drawMap() {
   const point=location?.x!=null?'X '+location.x+' · Y '+location.y:'Sem coordenadas';
   ctx.fillText(point+'  |  Canal '+(location?.channel??'–'),25,443,590);
   const date=new Date(el('death').value);
-  const timeLabel=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'short'});
+  const timeLabel=new Intl.DateTimeFormat('pt-BR',{dateStyle:'short',timeStyle:'medium'});
   if(Number.isFinite(date.getTime())) {
     const data=catalog.find(row=>row[0]===bossName());
-    const start=new Date(+date+data[2]*60000),end=new Date(+date+data[3]*60000);
+    const [start,end]=respawnWindow(+date,data,map[1]);
     ctx.font='15px system-ui';ctx.fillStyle='#b8c3db';
     ctx.fillText('Morte '+timeLabel.format(date),25,467,590);
     ctx.fillText('Respawn '+timeLabel.format(start)+' a '+timeLabel.format(end),25,489,590);
